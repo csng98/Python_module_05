@@ -25,6 +25,14 @@ class DataProcessor(ABC):
         self._count += 1
         return (key, value)
 
+    @property
+    def total(self) -> int:
+        return self._total
+
+    @property
+    def remaining(self) -> int:
+        return self._total - self._count
+
 
 class NumericProcessor(DataProcessor):
 
@@ -44,8 +52,10 @@ class NumericProcessor(DataProcessor):
 
         if isinstance(data, (int, float)):
             self._data.append(str(data))
+            self._total += 1
         elif isinstance(data, list):
             self._data.extend(str(x) for x in data)
+            self._total += len(data)
 
 
 class TextProcessor(DataProcessor):
@@ -54,9 +64,7 @@ class TextProcessor(DataProcessor):
         if isinstance(data, str):
             return True
         if isinstance(data, list):
-            return all(
-                isinstance(s, str) for s in data
-            )
+            return all(isinstance(s, str) for s in data)
         return False
 
     def ingest(self, data: Any) -> None:
@@ -65,8 +73,10 @@ class TextProcessor(DataProcessor):
 
         if isinstance(data, list):
             self._data.extend(data)
+            self._total += len(data)
         else:
             self._data.append(data)
+            self._total += 1
 
 
 class LogProcessor(DataProcessor):
@@ -75,7 +85,6 @@ class LogProcessor(DataProcessor):
         if isinstance(data, dict):
             return all(isinstance(k, str) and isinstance(v, str)
                        for k, v in data.items())
-
         if isinstance(data, list):
             return all(
                 isinstance(x, dict) and
@@ -89,23 +98,23 @@ class LogProcessor(DataProcessor):
             raise ValueError("Improper log data")
 
         if isinstance(data, dict):
-            nivel = data.get("log_level", "UNKNOWN")
-            mensaje = data.get("log_message", "")
-            self._data.append(f"{nivel}: {mensaje}")
-        elif isinstance(data, list):
-            for x in data:
-                nivel = x.get("log_level", "UNKNOWN")
-                mensaje = x.get("log_message", "")
-                self._data.append(f"{nivel}:{mensaje}")
+            elements = [data]
+        else:
+            elements = data
+
+        for item in elements:
+            level = item.get("log_level", "UNKNOWN")
+            message = item.get("log_message", "")
+            self._data.append(f"{level}: {message}")
+            self._total += 1
 
 
 class DataStream:
 
     def __init__(self) -> None:
         self.processor_list: List[DataProcessor] = []
-        self.total_save: int = 0
 
-    def get_procesor_list(self) -> List[DataProcessor]:
+    def get_processor_list(self) -> List[DataProcessor]:
         return self.processor_list
 
     def register_processor(self, proc: DataProcessor) -> None:
@@ -113,19 +122,14 @@ class DataStream:
 
     def process_stream(self, stream: List[Any]) -> None:
         for data in stream:
-            validate = 0
+            handled = False
             for processor in self.processor_list:
                 if processor.validate(data):
                     processor.ingest(data)
-                    if isinstance(data, list):
-                        processor._total += len(data)
-                    else:
-                        processor._total += 1
-                    validate = 1
+                    handled = True
                     break
-            if validate == 0:
-                print(f"DataStream error - "
-                      f"Can't process element in stream: {data}")
+            if not handled:
+                print(f"DataStream error- Can't process element in stream: {data}")
 
     def print_processors_stats(self) -> None:
         print("== DataStream statistics ==")
@@ -133,13 +137,13 @@ class DataStream:
             print("No processor found, no data")
             return
 
-        for i in self.processor_list:
-            processor_name: str = i.__class__.__name__
+        for proc in self.processor_list:
+            processor_name: str = proc.__class__.__name__
             name_with_space = processor_name.replace(
                 "Processor", " Processor"
             )
-            print(f"{name_with_space}: total {i._total} items processed, "
-                  f"remaining {i._total - i._count} on processor")
+            print(f"{name_with_space}: total {proc.total} items processed, "
+                  f"remaining {proc.remaining} on processor")
 
 
 if __name__ == "__main__":
@@ -160,7 +164,7 @@ if __name__ == "__main__":
         [
             {'log_level': 'WARNING',
              'log_message': 'Telnet access! Use ssh instead'},
-            {'log_level': 'INFO', 'log_message': 'User wil isconnected'}
+            {'log_level': 'INFO', 'log_message': 'User wil is connected'}
         ],
         42,
         ['Hi', 'five']
@@ -176,7 +180,19 @@ if __name__ == "__main__":
     data_stream.register_processor(s_processor)
     d_processor = LogProcessor()
     data_stream.register_processor(d_processor)
+    print()
 
     print("Send the same batch again")
     data_stream.process_stream(data_list)
+    data_stream.print_processors_stats()
+    print()
+
+    print("Consume some elements from the data processors: Numeric 3, Text 2, Log 1")
+    for _ in range(3):
+        n_processor.output()
+    for _ in range(2):
+        s_processor.output()
+    for _ in range(1):
+        d_processor.output()
+
     data_stream.print_processors_stats()
