@@ -1,23 +1,28 @@
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Tuple
+from typing import Any, List, Tuple
 
 
 class DataProcessor(ABC):
 
     def __init__(self) -> None:
+        """Initialize the processor's internal storage and counters."""
         self._data: List[str] = []
         self._count: int = 0
         self._total: int = 0
 
     @abstractmethod
     def validate(self, data: Any) -> bool:
+        """Return True when the provided data
+        matches the processor's format."""
         pass
 
     @abstractmethod
     def ingest(self, data: Any) -> None:
+        """Store valid input data for later output."""
         pass
 
     def output(self) -> Tuple[int, str]:
+        """Return the next queued item together with its sequence key."""
         if not self._data:
             raise Exception("No data available")
         value = self._data.pop(0)
@@ -29,6 +34,7 @@ class DataProcessor(ABC):
 class NumericProcessor(DataProcessor):
 
     def validate(self, data: Any) -> bool:
+        """Check whether the input contains numeric values."""
         if isinstance(data, (int, float)) and not isinstance(data, bool):
             return True
         if isinstance(data, list):
@@ -39,6 +45,7 @@ class NumericProcessor(DataProcessor):
         return False
 
     def ingest(self, data: Any) -> None:
+        """Store numeric data after validating the input."""
         if not self.validate(data):
             raise ValueError("Improper numeric data")
 
@@ -53,6 +60,7 @@ class NumericProcessor(DataProcessor):
 class TextProcessor(DataProcessor):
 
     def validate(self, data: Any) -> bool:
+        """Check whether the input contains text values."""
         if isinstance(data, str):
             return True
         if isinstance(data, list):
@@ -60,6 +68,7 @@ class TextProcessor(DataProcessor):
         return False
 
     def ingest(self, data: Any) -> None:
+        """Store text data after validating the input."""
         if not self.validate(data):
             raise ValueError("Improper text data")
 
@@ -74,6 +83,7 @@ class TextProcessor(DataProcessor):
 class LogProcessor(DataProcessor):
 
     def validate(self, data: Any) -> bool:
+        """Check whether the input contains log dictionaries."""
         if isinstance(data, dict):
             return all(isinstance(k, str) and isinstance(v, str)
                        for k, v in data.items())
@@ -86,6 +96,7 @@ class LogProcessor(DataProcessor):
         return False
 
     def ingest(self, data: Any) -> None:
+        """Store log entries after validating the input."""
         if not self.validate(data):
             raise ValueError("Improper log data")
 
@@ -102,24 +113,24 @@ class LogProcessor(DataProcessor):
 
 
 if __name__ == "__main__":
-    print("=== Code Nexus - Data Processor ===")
-    
+    print("=== Code Nexus - Data Processor ===\n")
+
     # ----------------------------------------------------
     print("Testing Numeric Processor...")
     n_processor = NumericProcessor()
     print(f"Trying to validate input '42': {n_processor.validate(42)}")
     print(f"Trying to validate input 'Hello': {n_processor.validate('Hello')}")
-    
+
     print("Test invalid ingestion of string 'foo' without prior validation:")
     try:
-        n_processor.ingest('foo')  # type: ignore
+        n_processor.ingest('foo')
     except ValueError as e:
         print(f"Got exception: {e}")
-        
+
     l_num: List[Any] = [1, 2, 3, 4, 5]
     print(f"Processing data: {l_num}")
     n_processor.ingest(l_num)
-    
+
     print("Extracting 3 values...")
     for i in range(3):
         key, value = n_processor.output()
@@ -130,11 +141,11 @@ if __name__ == "__main__":
     print("Testing Text Processor...")
     s_processor = TextProcessor()
     print(f"Trying to validate input '42': {s_processor.validate(42)}")
-    
+
     s_list = ['Hello', 'Nexus', 'World']
     print(f"Processing data: {s_list}")
     s_processor.ingest(s_list)
-    
+
     print("Extracting 1 value...")
     key, value = s_processor.output()
     print(f"Text value {key}: {value}")
@@ -144,14 +155,14 @@ if __name__ == "__main__":
     print("Testing Log Processor...")
     d_processor = LogProcessor()
     print(f"Trying to validate input 'Hello': {d_processor.validate('Hello')}")
-    
+
     d_list = [
         {'log_level': 'NOTICE', 'log_message': 'Connection to server'},
         {'log_level': 'ERROR', 'log_message': 'Unauthorized access!!'}
     ]
     print(f"Processing data: {d_list}")
     d_processor.ingest(d_list)
-    
+
     print("Extracting 2 values...")
     for i in range(2):
         key, value = d_processor.output()
